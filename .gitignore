@@ -1,0 +1,5 @@
+# Secrets — real values only;
+.env
+
+# Local config working copy
+config.toml

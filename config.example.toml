@@ -1,0 +1,32 @@
+# arXiv Digest — config (copy to config.toml; secrets go in .env, NOT here).
+# Models named here so cost is a knob, not a rewrite (Phase 0 decision).
+
+[models]
+# Stage-2 cheap LLM: judges the ~top-K survivors of the embedding pre-filter for real
+# relevance against the user's interests. High volume → cheapest capable model.
+relevance_judge = "claude-haiku-4-5"   # $1 / $5 per Mtok
+
+# Final summarizer: only survivors of the threshold + daily cap reach this. Low volume,
+# quality matters. Sonnet is the cost-conscious default; bump to claude-opus-4-8 if the
+# digest summaries feel thin.
+summarizer = "claude-sonnet-4-6"       # $3 / $15 per Mtok  (alt: claude-opus-4-8)
+
+[embedding]
+# Stage-1 pre-filter embeddings. Provider + model + dimension MUST match db/schema.sql's
+# vector(N) width. Anthropic has no embedding API, so this is a separate provider.
+provider  = "openai"          # voyage | openai | local
+model     = "text-embedding-3-small"
+dimension = 1536              # keep in sync with vector(N) in db/schema.sql
+
+[funnel]
+# Quality-over-quantity stance (Phase 2). Output = score >= threshold, capped at daily_cap.
+# If nothing clears the bar, the digest is empty — that is correct, never pad it.
+# These are placeholders until Phase 4 makes them eval-backed tunables.
+relevance_threshold = 0.5
+daily_cap           = 10
+stage1_top_k        = 30      # how many embedding-nearest papers reach the Stage-2 LLM
+
+[arxiv]
+categories            = ["cs.LG", "cs.CL", "cs.AI"]
+page_size             = 100   # max_results per request
+request_delay_seconds = 3     # arXiv asks for <= 1 request / 3s
