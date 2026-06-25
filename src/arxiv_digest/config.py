@@ -21,6 +21,7 @@ REQUIRED_SECRETS = (
     "SUPABASE_URL",
     "SUPABASE_SECRET_KEY",
     "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
     "USER_ID",
     "USER_EMAIL",
 )
@@ -34,6 +35,24 @@ class ConfigError(Exception):
 class ModelsConfig:
     relevance_judge: str
     summarizer: str
+
+
+@dataclass(frozen=True)
+class EmbeddingConfig:
+    """Stage-1 pre-filter embeddings. ``dimension`` MUST match vector(N) in db/schema.sql."""
+
+    provider: str        # "openai"
+    model: str           # "text-embedding-3-small"
+    dimension: int       # 1536
+
+
+@dataclass(frozen=True)
+class FunnelConfig:
+    """The quality-over-quantity stance: a score threshold + a hard daily cap (Phase 2)."""
+
+    relevance_threshold: float   # Stage-2 score cutoff, 0..1
+    daily_cap: int               # hard max papers in a digest
+    stage1_top_k: int            # embedding-nearest papers sent to the Stage-2 judge
 
 
 @dataclass(frozen=True)
@@ -52,6 +71,7 @@ class Secrets:
     supabase_url: str
     supabase_secret_key: str
     anthropic_api_key: str
+    openai_api_key: str
     user_id: str
     user_email: str
 
@@ -59,6 +79,8 @@ class Secrets:
 @dataclass(frozen=True)
 class Config:
     models: ModelsConfig
+    embedding: EmbeddingConfig
+    funnel: FunnelConfig
     arxiv: ArxivConfig
     secrets: Secrets
 
@@ -90,6 +112,7 @@ def _load_secrets() -> Secrets:
         supabase_url=os.environ["SUPABASE_URL"],
         supabase_secret_key=os.environ["SUPABASE_SECRET_KEY"],
         anthropic_api_key=os.environ["ANTHROPIC_API_KEY"],
+        openai_api_key=os.environ["OPENAI_API_KEY"],
         user_id=os.environ["USER_ID"],
         user_email=os.environ["USER_EMAIL"],
     )
@@ -104,6 +127,8 @@ def load_config(config_path: Path = DEFAULT_CONFIG_PATH) -> Config:
     raw = _load_toml(config_path)
 
     models_raw = _require(raw, "models", "root")
+    embedding_raw = _require(raw, "embedding", "root")
+    funnel_raw = _require(raw, "funnel", "root")
     arxiv_raw = _require(raw, "arxiv", "root")
 
     max_papers = int(os.environ.get("MAX_PAPERS") or _require(arxiv_raw, "max_papers", "arxiv"))
@@ -114,6 +139,12 @@ def load_config(config_path: Path = DEFAULT_CONFIG_PATH) -> Config:
         relevance_judge=_require(models_raw, "relevance_judge", "models"),
         summarizer=_require(models_raw, "summarizer", "models"),
     )
+    embedding = EmbeddingConfig(
+        provider=_require(embedding_raw, "provider", "embedding"),
+        model=_require(embedding_raw, "model", "embedding"),
+        dimension=int(_require(embedding_raw, "dimension", "embedding")),
+    )
+    funnel = _build_funnel_config(funnel_raw)
     arxiv = ArxivConfig(
         categories=tuple(_require(arxiv_raw, "categories", "arxiv")),
         page_size=int(_require(arxiv_raw, "page_size", "arxiv")),
@@ -121,4 +152,28 @@ def load_config(config_path: Path = DEFAULT_CONFIG_PATH) -> Config:
         lookback_hours=int(_require(arxiv_raw, "lookback_hours", "arxiv")),
         max_papers=max_papers,
     )
-    return Config(models=models, arxiv=arxiv, secrets=_load_secrets())
+    return Config(
+        models=models,
+        embedding=embedding,
+        funnel=funnel,
+        arxiv=arxiv,
+        secrets=_load_secrets(),
+    )
+
+
+def _build_funnel_config(funnel_raw: dict) -> FunnelConfig:
+    """Parse + bound-check the [funnel] section (the Phase 2 quality knobs)."""
+    threshold = float(_require(funnel_raw, "relevance_threshold", "funnel"))
+    if not 0 <= threshold <= 1:
+        raise ConfigError(f"[funnel].relevance_threshold must be in [0, 1], got {threshold}")
+    daily_cap = int(_require(funnel_raw, "daily_cap", "funnel"))
+    if daily_cap < 1:
+        raise ConfigError(f"[funnel].daily_cap must be >= 1, got {daily_cap}")
+    stage1_top_k = int(_require(funnel_raw, "stage1_top_k", "funnel"))
+    if stage1_top_k < 1:
+        raise ConfigError(f"[funnel].stage1_top_k must be >= 1, got {stage1_top_k}")
+    return FunnelConfig(
+        relevance_threshold=threshold,
+        daily_cap=daily_cap,
+        stage1_top_k=stage1_top_k,
+    )

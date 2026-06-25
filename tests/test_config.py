@@ -10,6 +10,7 @@ _ENV = {
     "SUPABASE_URL": "https://example.supabase.co",
     "SUPABASE_SECRET_KEY": "sb_secret_x",
     "ANTHROPIC_API_KEY": "sk-ant-x",
+    "OPENAI_API_KEY": "sk-openai-x",
     "USER_ID": "uid",
     "USER_EMAIL": "e@x.com",
 }
@@ -18,6 +19,16 @@ _TOML = """
 [models]
 relevance_judge = "claude-haiku-4-5"
 summarizer = "claude-sonnet-4-6"
+
+[embedding]
+provider = "openai"
+model = "text-embedding-3-small"
+dimension = 1536
+
+[funnel]
+relevance_threshold = 0.5
+daily_cap = 10
+stage1_top_k = 30
 
 [arxiv]
 categories = ["cs.LG"]
@@ -49,6 +60,38 @@ def test_load_config_happy_path(tmp_path, monkeypatch):
     assert config.models.summarizer == "claude-sonnet-4-6"
     assert config.arxiv.max_papers == 5
     assert config.secrets.user_email == "e@x.com"
+
+
+def test_load_config_parses_embedding_and_funnel(tmp_path, monkeypatch):
+    _set_env(monkeypatch)
+    config = load_config(_write(tmp_path))
+    assert config.embedding.provider == "openai"
+    assert config.embedding.model == "text-embedding-3-small"
+    assert config.embedding.dimension == 1536
+    assert config.funnel.relevance_threshold == 0.5
+    assert config.funnel.daily_cap == 10
+    assert config.funnel.stage1_top_k == 30
+
+
+def test_missing_openai_key_raises(tmp_path, monkeypatch):
+    _set_env(monkeypatch)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    with pytest.raises(ConfigError, match="OPENAI_API_KEY"):
+        load_config(_write(tmp_path))
+
+
+def test_relevance_threshold_out_of_range_raises(tmp_path, monkeypatch):
+    _set_env(monkeypatch)
+    bad = _TOML.replace("relevance_threshold = 0.5", "relevance_threshold = 1.5")
+    with pytest.raises(ConfigError, match="relevance_threshold"):
+        load_config(_write(tmp_path, bad))
+
+
+def test_invalid_stage1_top_k_raises(tmp_path, monkeypatch):
+    _set_env(monkeypatch)
+    bad = _TOML.replace("stage1_top_k = 30", "stage1_top_k = 0")
+    with pytest.raises(ConfigError, match="stage1_top_k"):
+        load_config(_write(tmp_path, bad))
 
 
 def test_missing_config_file_raises(tmp_path, monkeypatch):

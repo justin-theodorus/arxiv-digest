@@ -10,10 +10,12 @@ dependencies = [
     "anthropic>=0.40.0",
     "python-dotenv>=1.0.0",
     "tenacity>=9.0.0",
+    "openai>=2.44.0",
 ]
 
 [project.scripts]
 fetch = "arxiv_digest.cli:fetch"
+interests = "arxiv_digest.cli:interests"
 digest = "arxiv_digest.cli:digest"
 
 [dependency-groups]

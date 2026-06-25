@@ -8,7 +8,14 @@ from types import SimpleNamespace
 import pytest
 
 from arxiv_digest.arxiv_fetch import Paper
-from arxiv_digest.config import ArxivConfig, Config, ModelsConfig, Secrets
+from arxiv_digest.config import (
+    ArxivConfig,
+    Config,
+    EmbeddingConfig,
+    FunnelConfig,
+    ModelsConfig,
+    Secrets,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -23,6 +30,10 @@ def _no_sleep(monkeypatch):
 def config() -> Config:
     return Config(
         models=ModelsConfig(relevance_judge="claude-haiku-4-5", summarizer="claude-sonnet-4-6"),
+        embedding=EmbeddingConfig(
+            provider="openai", model="text-embedding-3-small", dimension=1536
+        ),
+        funnel=FunnelConfig(relevance_threshold=0.5, daily_cap=10, stage1_top_k=30),
         arxiv=ArxivConfig(
             categories=("cs.LG", "cs.CL", "cs.AI"),
             page_size=100,
@@ -34,6 +45,7 @@ def config() -> Config:
             supabase_url="https://example.supabase.co",
             supabase_secret_key="sb_secret_test",
             anthropic_api_key="sk-ant-test",
+            openai_api_key="sk-openai-test",
             user_id="11111111-1111-1111-1111-111111111111",
             user_email="test@example.com",
         ),
