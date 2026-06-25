@@ -35,8 +35,38 @@ def test_fetch_success(monkeypatch, config, paper):
     monkeypatch.setattr(cli, "load_config", lambda _path: config)
     monkeypatch.setattr(cli, "fetch_papers", lambda cfg, limit=None: [paper])
     monkeypatch.setattr(cli, "make_client", lambda _secrets: object())
+    monkeypatch.setattr(cli, "make_openai_client", lambda _secrets: object())
     captured = {}
-    monkeypatch.setattr(cli, "upsert_papers", lambda client, papers: captured.update(n=len(papers)))
+    monkeypatch.setattr(
+        cli, "embed_and_upsert_papers",
+        lambda supabase, oa, embed_cfg, papers: captured.update(n=len(papers)) or 0,
+    )
     monkeypatch.setattr("sys.argv", ["fetch"])
     cli.fetch()
     assert captured["n"] == 1
+
+
+def test_interests_success(monkeypatch, config):
+    monkeypatch.setattr(cli, "load_config", lambda _path: config)
+    monkeypatch.setattr(cli, "make_client", lambda _secrets: object())
+    monkeypatch.setattr(cli, "make_openai_client", lambda _secrets: object())
+    captured = {}
+    monkeypatch.setattr(
+        cli, "set_interest",
+        lambda supabase, oa, embed_cfg, user_id, text: captured.update(text=text),
+    )
+    monkeypatch.setattr("sys.argv", ["interests", "LLM agents and evals"])
+    cli.interests()
+    assert captured["text"] == "LLM agents and evals"
+
+
+def test_interests_fatal_error_exits_nonzero(monkeypatch, caplog):
+    import logging
+
+    monkeypatch.setattr(cli, "load_config", lambda _path: (_ for _ in ()).throw(RuntimeError("x")))
+    monkeypatch.setattr("sys.argv", ["interests", "something"])
+    with caplog.at_level(logging.ERROR, logger="arxiv_digest"):
+        with pytest.raises(SystemExit) as exc:
+            cli.interests()
+    assert exc.value.code == 1
+    assert "interests update failed" in caplog.text
