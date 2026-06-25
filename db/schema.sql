@@ -107,6 +107,27 @@ create policy feedback_owner  on feedback  for all using (auth.uid() = user_id) 
 create policy papers_read on papers for select using (auth.role() = 'authenticated');
 
 -- ---------------------------------------------------------------------------
+-- match_papers — Stage-1 pre-filter (Phase 2). Exact cosine similarity search over the
+-- global papers embeddings. NO approximate index (see header) — a sequential scan is correct
+-- at ~200 papers/day/user. The app passes match_threshold = 0.0 (pure top-k by similarity)
+-- and intersects the result with today's fetched ids; the real cutoff is the Stage-2 LLM.
+-- ---------------------------------------------------------------------------
+create or replace function match_papers (
+  query_embedding vector(1536),
+  match_threshold float,
+  match_count int
+) returns table (arxiv_id text, similarity float)
+language sql stable
+as $$
+  select p.arxiv_id, 1 - (p.embedding <=> query_embedding) as similarity
+  from papers p
+  where p.embedding is not null
+    and 1 - (p.embedding <=> query_embedding) >= match_threshold
+  order by p.embedding <=> query_embedding
+  limit match_count;
+$$;
+
+-- ---------------------------------------------------------------------------
 -- API-KEY STORAGE — intentionally NOT a table yet.
 -- In the single-user phase, your LLM/embedding keys (Anthropic, OpenAI) and the Supabase
 -- SECRET key live in env vars (locally) and in GitHub Actions encrypted secrets (for the
