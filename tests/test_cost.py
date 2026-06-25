@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from arxiv_digest.cost import estimate_cost
+from arxiv_digest.cost import estimate_cost, estimate_embedding_cost
 
 
 def test_estimate_cost_known_model():
@@ -16,3 +16,12 @@ def test_estimate_cost_scales_with_tokens():
 
 def test_estimate_cost_unknown_model_returns_zero():
     assert estimate_cost("made-up-model", 1_000_000, 1_000_000) == 0.0
+
+
+def test_estimate_embedding_cost_known_model():
+    # 1M tokens @ $0.02 / Mtok = $0.02 for text-embedding-3-small
+    assert estimate_embedding_cost("text-embedding-3-small", 1_000_000) == 0.02
+
+
+def test_estimate_embedding_cost_unknown_model_returns_zero():
+    assert estimate_embedding_cost("made-up-embedder", 1_000_000) == 0.0

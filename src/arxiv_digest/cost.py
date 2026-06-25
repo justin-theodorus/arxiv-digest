@@ -19,6 +19,12 @@ MODEL_PRICING: dict[str, tuple[float, float]] = {
     "claude-fable-5": (10.0, 50.0),
 }
 
+# Embedding models are billed per token with no input/output split. $/Mtok.
+EMBEDDING_PRICING: dict[str, float] = {
+    "text-embedding-3-small": 0.02,
+    "text-embedding-3-large": 0.13,
+}
+
 
 def estimate_cost(model: str, input_tokens: int, output_tokens: int) -> float:
     """Estimate USD cost for the given token counts. Unknown model → 0.0 with a warning."""
@@ -28,3 +34,12 @@ def estimate_cost(model: str, input_tokens: int, output_tokens: int) -> float:
         return 0.0
     input_price, output_price = pricing
     return (input_tokens * input_price + output_tokens * output_price) / TOKENS_PER_MILLION
+
+
+def estimate_embedding_cost(model: str, tokens: int) -> float:
+    """Estimate USD cost for embedding tokens. Unknown model → 0.0 with a warning."""
+    price = EMBEDDING_PRICING.get(model)
+    if price is None:
+        logger.warning("No embedding pricing for model '%s'; reporting cost as 0.0", model)
+        return 0.0
+    return tokens * price / TOKENS_PER_MILLION
