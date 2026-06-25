@@ -30,3 +30,9 @@ stage1_top_k        = 30      # how many embedding-nearest papers reach the Stag
 categories            = ["cs.LG", "cs.CL", "cs.AI"]
 page_size             = 100   # max_results per request
 request_delay_seconds = 3     # arXiv asks for <= 1 request / 3s
+lookback_hours        = 48    # treat papers published within this window as "today's"
+# Phase 1 TESTING CAP: hard limit on papers fetched/summarized per run, so building the
+# naive pipeline never pulls (and pays to summarize) hundreds. This is NOT the Phase 2
+# funnel daily_cap/threshold — it is a dumb safety cap. Raise/remove once Phase 1 is proven.
+# Override per run with `--limit N` or the MAX_PAPERS env var.
+max_papers            = 5
