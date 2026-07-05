@@ -4,7 +4,19 @@ from __future__ import annotations
 
 import pytest
 
-from arxiv_digest.reliability import MAX_ATTEMPTS, TransientError, alert, network_retry
+from arxiv_digest.reliability import (
+    MAX_ATTEMPTS,
+    TransientError,
+    alert,
+    network_retry,
+    set_alert_notifier,
+)
+
+
+@pytest.fixture(autouse=True)
+def _reset_notifier():
+    yield
+    set_alert_notifier(None)
 
 
 def test_network_retry_succeeds_after_transient_failures():
@@ -53,3 +65,22 @@ def test_alert_logs_without_raising(caplog):
     with caplog.at_level(logging.ERROR, logger="arxiv_digest"):
         alert("something broke")
     assert "ALERT: something broke" in caplog.text
+
+
+def test_alert_calls_installed_notifier():
+    received = []
+    set_alert_notifier(received.append)
+    alert("boom")
+    assert received == ["boom"]
+
+
+def test_alert_survives_notifier_failure(caplog):
+    import logging
+
+    def broken(_message):
+        raise RuntimeError("smtp down")
+
+    set_alert_notifier(broken)
+    with caplog.at_level(logging.ERROR, logger="arxiv_digest"):
+        alert("boom")  # must not raise
+    assert "Alert notifier failed" in caplog.text
