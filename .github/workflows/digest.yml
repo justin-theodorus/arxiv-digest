@@ -1,12 +1,9 @@
 name: Daily arXiv Digest
 
-# DORMANT until the pipeline is proven. The daily cron is commented out so this workflow
-# only runs when triggered manually (workflow_dispatch). Uncomment the schedule block to
-# enable the unattended 6am run, and remove [arxiv].max_papers / raise it for real volume.
 on:
   workflow_dispatch:
-  # schedule:
-  #   - cron: "0 13 * * *"   # 13:00 UTC daily
+  schedule:
+    - cron: "0 13 * * *"   # 13:00 UTC daily
 
 jobs:
   digest:
@@ -28,9 +25,15 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           USER_ID: ${{ secrets.USER_ID }}
           USER_EMAIL: ${{ secrets.USER_EMAIL }}
-        run: uv run digest
+          # Real daily volume; overrides the config.example.toml testing cap of 5.
+          MAX_PAPERS: "200"
+        # digest-all: one fetch, then every active user's digest with their own decrypted
+        # key; per-user failures alert individually without failing the whole run.
+        run: uv run digest-all
 
       - name: Alert on failure
         if: failure()
