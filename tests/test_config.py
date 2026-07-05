@@ -73,6 +73,38 @@ def test_load_config_parses_embedding_and_funnel(tmp_path, monkeypatch):
     assert config.funnel.stage1_top_k == 30
 
 
+def test_preference_defaults_when_section_absent(tmp_path, monkeypatch):
+    """[preference] is optional — a Phase-2 config (no section) keeps working with defaults."""
+    _set_env(monkeypatch)
+    config = load_config(_write(tmp_path))
+    assert config.preference.enabled is True
+    assert config.preference.w_star == 1.0
+    assert config.preference.max_adjustment == 0.30
+
+
+def test_preference_parsed_from_toml(tmp_path, monkeypatch):
+    _set_env(monkeypatch)
+    toml = _TOML + '\n[preference]\nenabled = false\nw_star = 2.0\nmax_adjustment = 0.5\n'
+    config = load_config(_write(tmp_path, toml))
+    assert config.preference.enabled is False
+    assert config.preference.w_star == 2.0
+    assert config.preference.max_adjustment == 0.5
+
+
+def test_negative_preference_weight_raises(tmp_path, monkeypatch):
+    _set_env(monkeypatch)
+    toml = _TOML + '\n[preference]\nw_keyword = -0.1\n'
+    with pytest.raises(ConfigError, match="w_keyword"):
+        load_config(_write(tmp_path, toml))
+
+
+def test_preference_max_adjustment_out_of_range_raises(tmp_path, monkeypatch):
+    _set_env(monkeypatch)
+    toml = _TOML + '\n[preference]\nmax_adjustment = 1.5\n'
+    with pytest.raises(ConfigError, match="max_adjustment"):
+        load_config(_write(tmp_path, toml))
+
+
 def test_missing_openai_key_raises(tmp_path, monkeypatch):
     _set_env(monkeypatch)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)

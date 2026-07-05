@@ -26,6 +26,19 @@ relevance_threshold = 0.5
 daily_cap           = 10
 stage1_top_k        = 30      # how many embedding-nearest papers reach the Stage-2 LLM
 
+[preference]
+# Phase-3 preference memory. Feedback (opened/starred/dismissed) builds a profile of authors
+# and keywords you engage with, which nudges each paper's Stage-2 relevance score before the
+# threshold + cap. Empty feedback → zero nudge → identical to Phase 2. Set enabled = false for
+# the Phase-2 baseline (the A/B switch the Phase-4 evals will flip).
+enabled        = true
+w_star         = 1.0     # action weights into the profile (starred is the strongest signal)
+w_open         = 0.3
+w_dismiss      = 1.0     # negative signal (subtracted)
+w_author       = 0.15    # component weights into the score adjustment
+w_keyword      = 0.10
+max_adjustment = 0.30    # hard clamp on the total boost/penalty, so memory can't dominate
+
 [arxiv]
 categories            = ["cs.LG", "cs.CL", "cs.AI"]
 page_size             = 100   # max_results per request

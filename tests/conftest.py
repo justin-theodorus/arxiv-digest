@@ -14,6 +14,7 @@ from arxiv_digest.config import (
     EmbeddingConfig,
     FunnelConfig,
     ModelsConfig,
+    PreferenceConfig,
     Secrets,
 )
 
@@ -34,6 +35,15 @@ def config() -> Config:
             provider="openai", model="text-embedding-3-small", dimension=1536
         ),
         funnel=FunnelConfig(relevance_threshold=0.5, daily_cap=10, stage1_top_k=30),
+        preference=PreferenceConfig(
+            enabled=True,
+            w_star=1.0,
+            w_open=0.3,
+            w_dismiss=1.0,
+            w_author=0.15,
+            w_keyword=0.10,
+            max_adjustment=0.30,
+        ),
         arxiv=ArxivConfig(
             categories=("cs.LG", "cs.CL", "cs.AI"),
             page_size=100,

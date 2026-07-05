@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from types import SimpleNamespace
 
 import arxiv_digest.pipeline as pipeline_module
 from arxiv_digest.interests import InterestError, InterestProfile
+from arxiv_digest.memory import FeedbackRecord, PaperFeatures
 from arxiv_digest.pipeline import run_digest
 
 from .test_summarize import _tool_use_response
@@ -63,6 +65,12 @@ def _wire(monkeypatch, *, papers, stage1=None, profile=_PROFILE, profile_exc=Non
         return profile
 
     monkeypatch.setattr(pipeline_module, "get_interest_profile", _get_profile)
+
+    # Phase-3 collaborators default to "no memory": no seen ids, no feedback, writes are no-ops.
+    monkeypatch.setattr(pipeline_module, "get_seen_ids", lambda *a, **k: set())
+    monkeypatch.setattr(pipeline_module, "mark_seen", lambda *a, **k: 0)
+    monkeypatch.setattr(pipeline_module, "get_feedback", lambda *a, **k: [])
+    monkeypatch.setattr(pipeline_module, "fetch_papers_by_ids", lambda *a, **k: {})
 
 
 def _run(monkeypatch, **kwargs):
@@ -127,6 +135,64 @@ def test_empty_fetch_produces_empty_digest(config, monkeypatch):
     assert result.fetched == 0
     assert result.survivors == 0
     assert "No papers today" in deliverer.digest
+
+
+def test_dedup_excludes_seen_papers(config, paper, monkeypatch):
+    """A paper already in the seen ledger is filtered out before the funnel runs."""
+    p1 = replace(paper, arxiv_id="2606.00001")
+    p2 = replace(paper, arxiv_id="2606.00002")
+    _wire(monkeypatch, papers=[p1, p2])
+    monkeypatch.setattr(pipeline_module, "get_seen_ids", lambda *a, **k: {"2606.00001"})
+    # Stage 1 echoes its candidates so the filter effect is observable.
+    monkeypatch.setattr(
+        pipeline_module, "stage1_prefilter", lambda _sb, _vec, candidates, _cfg: candidates
+    )
+    result, _, client = _run(monkeypatch, config=config)
+    assert result.seen_filtered == 1
+    assert result.stage1_kept == 1  # only the unseen paper survived dedup
+    assert client.judge_calls == 1
+
+
+def test_delivered_papers_are_marked_seen(config, paper, monkeypatch):
+    _wire(monkeypatch, papers=[paper])
+    captured = {}
+    monkeypatch.setattr(
+        pipeline_module, "mark_seen", lambda _sb, _uid, ids: captured.update(ids=ids)
+    )
+    result, _, _ = _run(monkeypatch, config=config)
+    assert result.summarized == 1
+    assert captured["ids"] == [paper.arxiv_id]
+
+
+def test_seen_write_failure_does_not_crash_completed_run(config, paper, monkeypatch):
+    _wire(monkeypatch, papers=[paper])
+
+    def _boom(*_a, **_k):
+        raise RuntimeError("ledger down")
+
+    monkeypatch.setattr(pipeline_module, "mark_seen", _boom)
+    result, deliverer, _ = _run(monkeypatch, config=config)
+    assert result.summarized == 1  # digest still delivered despite the ledger failure
+    assert "Learning Action Priors" in deliverer.digest
+
+
+def test_preference_history_adjusts_scores(config, paper, monkeypatch):
+    """Starred history for the candidate's author boosts its score (memory shaping ranking)."""
+    _wire(monkeypatch, papers=[paper])
+    monkeypatch.setattr(
+        pipeline_module, "get_feedback",
+        lambda *a, **k: [FeedbackRecord(paper.arxiv_id, "starred", None)],
+    )
+    monkeypatch.setattr(
+        pipeline_module, "fetch_papers_by_ids",
+        lambda *a, **k: {
+            paper.arxiv_id: PaperFeatures(
+                paper.arxiv_id, paper.authors, paper.title, paper.abstract
+            )
+        },
+    )
+    result, _, _ = _run(monkeypatch, config=config, client=FakeAnthropicRouter(score=0.5))
+    assert result.preference_adjusted == 1
 
 
 def test_cost_log_reports_naive_baseline_and_actual(config, paper, monkeypatch):

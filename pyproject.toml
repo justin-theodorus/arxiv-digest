@@ -16,6 +16,7 @@ dependencies = [
 [project.scripts]
 fetch = "arxiv_digest.cli:fetch"
 interests = "arxiv_digest.cli:interests"
+feedback = "arxiv_digest.cli:feedback"
 digest = "arxiv_digest.cli:digest"
 
 [dependency-groups]

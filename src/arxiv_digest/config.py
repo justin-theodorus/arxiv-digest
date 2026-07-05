@@ -56,6 +56,23 @@ class FunnelConfig:
 
 
 @dataclass(frozen=True)
+class PreferenceConfig:
+    """Phase-3 preference memory: how feedback reshapes the Stage-2 relevance score.
+
+    ``enabled = false`` makes the adjustment a no-op (the Phase-2 baseline), which is the
+    clean A/B switch the Phase-4 eval harness will flip.
+    """
+
+    enabled: bool          # master switch for the preference adjustment
+    w_star: float          # action weights folded into the preference profile
+    w_open: float
+    w_dismiss: float
+    w_author: float        # component weights folded into the score adjustment
+    w_keyword: float
+    max_adjustment: float  # clamp on the total per-paper boost/penalty
+
+
+@dataclass(frozen=True)
 class ArxivConfig:
     categories: tuple[str, ...]
     page_size: int
@@ -81,6 +98,7 @@ class Config:
     models: ModelsConfig
     embedding: EmbeddingConfig
     funnel: FunnelConfig
+    preference: PreferenceConfig
     arxiv: ArxivConfig
     secrets: Secrets
 
@@ -145,6 +163,7 @@ def load_config(config_path: Path = DEFAULT_CONFIG_PATH) -> Config:
         dimension=int(_require(embedding_raw, "dimension", "embedding")),
     )
     funnel = _build_funnel_config(funnel_raw)
+    preference = _build_preference_config(raw.get("preference", {}))
     arxiv = ArxivConfig(
         categories=tuple(_require(arxiv_raw, "categories", "arxiv")),
         page_size=int(_require(arxiv_raw, "page_size", "arxiv")),
@@ -156,6 +175,7 @@ def load_config(config_path: Path = DEFAULT_CONFIG_PATH) -> Config:
         models=models,
         embedding=embedding,
         funnel=funnel,
+        preference=preference,
         arxiv=arxiv,
         secrets=_load_secrets(),
     )
@@ -176,4 +196,36 @@ def _build_funnel_config(funnel_raw: dict) -> FunnelConfig:
         relevance_threshold=threshold,
         daily_cap=daily_cap,
         stage1_top_k=stage1_top_k,
+    )
+
+
+# [preference] is additive (Phase 3) and optional: an absent section keeps the defaults below,
+# so a Phase-2 config keeps working unchanged.
+_PREFERENCE_DEFAULTS = {
+    "enabled": True,
+    "w_star": 1.0,
+    "w_open": 0.3,
+    "w_dismiss": 1.0,
+    "w_author": 0.15,
+    "w_keyword": 0.10,
+    "max_adjustment": 0.30,
+}
+
+_PREFERENCE_WEIGHTS = ("w_star", "w_open", "w_dismiss", "w_author", "w_keyword")
+
+
+def _build_preference_config(preference_raw: dict) -> PreferenceConfig:
+    """Parse + bound-check the optional [preference] section (the Phase 3 memory knobs)."""
+    merged = {**_PREFERENCE_DEFAULTS, **preference_raw}
+    weights = {key: float(merged[key]) for key in _PREFERENCE_WEIGHTS}
+    for key, value in weights.items():
+        if value < 0:
+            raise ConfigError(f"[preference].{key} must be >= 0, got {value}")
+    max_adjustment = float(merged["max_adjustment"])
+    if not 0 <= max_adjustment <= 1:
+        raise ConfigError(f"[preference].max_adjustment must be in [0, 1], got {max_adjustment}")
+    return PreferenceConfig(
+        enabled=bool(merged["enabled"]),
+        max_adjustment=max_adjustment,
+        **weights,
     )

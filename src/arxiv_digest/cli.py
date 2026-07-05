@@ -16,6 +16,7 @@ from .config import DEFAULT_CONFIG_PATH, load_config
 from .db import make_client
 from .embed import embed_and_upsert_papers, make_openai_client
 from .interests import set_interest
+from .memory import FEEDBACK_ACTIONS, record_feedback
 from .pipeline import run_digest
 from .reliability import alert, logger, setup_logging
 
@@ -75,6 +76,36 @@ def interests() -> None:
         alert(f"interests update failed: {exc}")
         sys.exit(1)
     logger.info("Interest profile saved.")
+
+
+def feedback() -> None:
+    """Phase 3 entrypoint: log an engagement action — `uv run feedback <arxiv_id> <action>`.
+
+    The naive single-user feedback surface (the web buttons are Phase 6). This is the signal
+    preference memory ranks on and Phase 4 will evaluate against.
+    """
+    parser = argparse.ArgumentParser(description="Record feedback on a digest paper")
+    parser.add_argument("arxiv_id", help="The paper's arXiv id, e.g. 2606.26095 (versionless).")
+    parser.add_argument(
+        "action", choices=FEEDBACK_ACTIONS, help="What you did with the paper."
+    )
+    parser.add_argument(
+        "--config", type=Path, default=DEFAULT_CONFIG_PATH, help="Path to config.toml."
+    )
+    args = parser.parse_args()
+    setup_logging()
+    try:
+        config = load_config(args.config)
+        record_feedback(
+            make_client(config.secrets),
+            config.secrets.user_id,
+            args.arxiv_id,
+            args.action,
+        )
+    except Exception as exc:
+        alert(f"feedback record failed: {exc}")
+        sys.exit(1)
+    logger.info("Recorded '%s' for %s.", args.action, args.arxiv_id)
 
 
 def digest() -> None:
