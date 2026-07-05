@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>arXiv Digest</title>
+  <style>
+    :root {
+      --bg: #ffffff; --fg: #1a1a1a; --muted: #6b7280; --border: #e5e7eb;
+      --accent: #b31b1b; --card: #fafafa;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #111214; --fg: #e7e7e7; --muted: #9ca3af; --border: #2a2c30; --card: #1a1c1f; }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0 auto; max-width: 760px; padding: 2rem 1rem 4rem;
+      background: var(--bg); color: var(--fg);
+      font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    h1 { font-size: 1.5rem; } h1 span { color: var(--accent); }
+    h2 { font-size: 1.1rem; border-bottom: 1px solid var(--border); padding-bottom: .4rem; }
+    .muted { color: var(--muted); font-size: .9rem; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+      padding: 1rem; margin: .8rem 0;
+    }
+    .paper-title { font-weight: 600; text-decoration: none; color: var(--fg); }
+    .paper-title:hover { color: var(--accent); }
+    .actions { margin-top: .6rem; display: flex; gap: .5rem; }
+    button {
+      border: 1px solid var(--border); background: var(--bg); color: var(--fg);
+      border-radius: 6px; padding: .3rem .8rem; cursor: pointer; font-size: .85rem;
+    }
+    button:hover { border-color: var(--accent); }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.acted { opacity: .5; pointer-events: none; }
+    input, textarea, select {
+      width: 100%; padding: .5rem; margin: .3rem 0; border: 1px solid var(--border);
+      border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit;
+    }
+    form { margin: .5rem 0 1.5rem; }
+    .row { display: flex; gap: .5rem; align-items: center; }
+    .row > * { margin: 0; }
+    #status { min-height: 1.4rem; }
+    details { margin: 1.5rem 0; }
+    summary { cursor: pointer; font-weight: 600; }
+    .hidden { display: none; }
+    ul { margin: .4rem 0; padding-left: 1.2rem; }
+  </style>
+</head>
+<body>
+  <h1><span>arXiv</span> Digest</h1>
+  <p id="status" class="muted"></p>
+
+  <section id="auth-section">
+    <p>Sign in with a magic link to see your digest.</p>
+    <form id="login-form" class="row">
+      <input type="email" id="login-email" placeholder="you@example.com" required />
+      <button type="submit" class="primary">Send&nbsp;link</button>
+    </form>
+  </section>
+
+  <section id="app-section" class="hidden">
+    <p class="muted row" style="justify-content: space-between">
+      <span id="whoami"></span>
+      <button id="signout">Sign out</button>
+    </p>
+
+    <details id="settings">
+      <summary>Settings — interests &amp; API keys</summary>
+      <form id="interests-form">
+        <label class="muted" for="interests-text">What do you want in your digest? (plain English)</label>
+        <textarea id="interests-text" rows="3" required
+          placeholder="e.g. LLM agents, tool use, evaluation methodology; not computer vision"></textarea>
+        <button type="submit" class="primary">Save interests</button>
+      </form>
+      <form id="key-form">
+        <label class="muted" for="key-provider">Your own API key pays for your digest — it is
+          stored encrypted (Supabase Vault) and never shown again.</label>
+        <div class="row">
+          <select id="key-provider" style="max-width: 10rem">
+            <option value="anthropic">Anthropic</option>
+            <option value="openai">OpenAI</option>
+          </select>
+          <input type="password" id="key-value" placeholder="sk-..." required />
+          <button type="submit" class="primary">Save&nbsp;key</button>
+        </div>
+      </form>
+    </details>
+
+    <div id="digests"></div>
+  </section>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
