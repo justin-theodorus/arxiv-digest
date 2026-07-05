@@ -99,7 +99,9 @@ def _clamp(value: float, low: float, high: float) -> float:
     return max(low, min(high, value))
 
 
-def compute_adjustment(judged: JudgedPaper, profile: PreferenceProfile, cfg: PreferenceConfig) -> float:
+def compute_adjustment(
+    judged: JudgedPaper, profile: PreferenceProfile, cfg: PreferenceConfig
+) -> float:
     """The signed nudge for one paper: author component + keyword component, then clamped.
 
     The keyword component is the *average* weight of matched tokens (not the sum) so a long

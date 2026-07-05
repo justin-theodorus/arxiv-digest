@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-import openai
 import httpx
+import openai
 import pytest
 
 from arxiv_digest.config import EmbeddingConfig
