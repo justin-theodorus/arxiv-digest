@@ -33,13 +33,23 @@ def test_collapse_whitespace_normalizes_newlines_and_runs():
 
 
 def test_to_paper_maps_all_fields():
-    result = make_result()
+    result = make_result(comment="Accepted at ICML 2026", journal_ref="JMLR 2026")
     paper = to_paper(result)
     assert paper.arxiv_id == "2606.26095"
     assert paper.title == "A Title with spaces"
     assert paper.authors == ("Alice", "Bob")
     assert paper.primary_category == "cs.LG"
     assert paper.categories == ("cs.LG", "cs.AI")
+    assert paper.comment == "Accepted at ICML 2026"
+    assert paper.journal_ref == "JMLR 2026"
+
+
+def test_to_row_includes_metadata_fields(paper):
+    from dataclasses import replace
+
+    row = replace(paper, comment="Accepted at ICML 2026").to_row()
+    assert row["comment"] == "Accepted at ICML 2026"
+    assert row["journal_ref"] is None
 
 
 def test_fetch_papers_respects_limit_override(config):

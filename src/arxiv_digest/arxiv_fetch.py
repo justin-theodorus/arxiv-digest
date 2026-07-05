@@ -31,6 +31,8 @@ class Paper:
     categories: tuple[str, ...]
     published: datetime | None
     updated: datetime | None
+    comment: str | None = None      # e.g. "Accepted at ICML 2026" — judge signal (Phase 5)
+    journal_ref: str | None = None
 
     def to_row(self) -> dict:
         """Render to a Supabase upsert row (datetimes to ISO strings)."""
@@ -43,6 +45,8 @@ class Paper:
             "categories": list(self.categories),
             "published": self.published.isoformat() if self.published else None,
             "updated": self.updated.isoformat() if self.updated else None,
+            "comment": self.comment,
+            "journal_ref": self.journal_ref,
         }
 
 
@@ -68,6 +72,8 @@ def to_paper(result: arxiv.Result) -> Paper:
         categories=tuple(result.categories),
         published=result.published,
         updated=result.updated,
+        comment=result.comment,
+        journal_ref=result.journal_ref,
     )
 
 

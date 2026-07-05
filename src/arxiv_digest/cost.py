@@ -43,3 +43,25 @@ def estimate_embedding_cost(model: str, tokens: int) -> float:
         logger.warning("No embedding pricing for model '%s'; reporting cost as 0.0", model)
         return 0.0
     return tokens * price / TOKENS_PER_MILLION
+
+
+class CostLedger:
+    """Running spend for one pipeline stage — the Phase-5 guardrail that keeps planning
+    freedom inside the cost budget. Deliberately mutable: it accumulates as calls happen;
+    scope one ledger per run and never share it across runs."""
+
+    def __init__(self) -> None:
+        self._spent = 0.0
+
+    @property
+    def spent(self) -> float:
+        return self._spent
+
+    def charge(self, model: str, input_tokens: int, output_tokens: int) -> float:
+        """Record an LLM call's cost. Returns the amount charged."""
+        amount = estimate_cost(model, input_tokens, output_tokens)
+        self._spent += amount
+        return amount
+
+    def can_afford(self, estimated_next: float, ceiling: float) -> bool:
+        return self._spent + estimated_next <= ceiling
