@@ -26,6 +26,10 @@ from .summarize import Usage
 # A 0..1 relevance score + a short reason is tiny output.
 MAX_JUDGE_TOKENS = 256
 
+# Bump whenever the judge prompt or tool schema changes, so cached eval judge scores
+# self-invalidate instead of silently comparing a new ranker against stale scores.
+PROMPT_VERSION = 1
+
 # Stage 1 is pure top-k: the real cutoff is the Stage-2 LLM score, so we floor the RPC at 0.
 STAGE1_MATCH_THRESHOLD = 0.0
 
@@ -53,11 +57,20 @@ RELEVANCE_TOOL = {
 
 
 @dataclass(frozen=True)
+class ScoredPaper:
+    """A Stage-1 survivor with its cosine similarity — the signal Phase 5 plans on."""
+
+    paper: Paper
+    similarity: float
+
+
+@dataclass(frozen=True)
 class JudgedPaper:
     paper: Paper
     score: float
     reason: str
     usage: Usage
+    similarity: float = 0.0  # Stage-1 cosine, carried through for logging/planning
 
 
 def stage1_prefilter(
@@ -65,7 +78,7 @@ def stage1_prefilter(
     interest_vec: tuple[float, ...] | list[float],
     papers: list[Paper],
     funnel_cfg: FunnelConfig,
-) -> list[Paper]:
+) -> list[ScoredPaper]:
     """Keep today's papers nearest the interest embedding (pgvector cosine), nearest first.
 
     ``match_papers`` is global over all embedded papers; we intersect with today's fetched ids
@@ -84,28 +97,42 @@ def stage1_prefilter(
     ).execute()
 
     by_id = {paper.arxiv_id: paper for paper in papers}
-    kept: list[Paper] = []
+    kept: list[ScoredPaper] = []
     for row in response.data or []:  # RPC returns rows ordered by similarity desc
         paper = by_id.get(row["arxiv_id"])
         if paper is not None:
-            kept.append(paper)
+            kept.append(ScoredPaper(paper=paper, similarity=float(row["similarity"])))
     return kept
 
 
-def _build_judge_prompt(interest_text: str, paper: Paper) -> str:
+def _build_judge_prompt(interest_text: str, paper: Paper, extra_context: str | None = None) -> str:
     categories = ", ".join(paper.categories) if paper.categories else "n/a"
-    return (
+    prompt = (
         "Score how relevant this arXiv paper is to the user's research interests.\n\n"
         f"User interests:\n{interest_text}\n\n"
         f"Paper title: {paper.title}\n"
         f"Categories: {categories}\n"
-        f"Abstract:\n{paper.abstract}"
     )
+    # Free metadata signal when arXiv provides it (venue acceptance, journal publication).
+    if paper.comment:
+        prompt += f"Comment: {paper.comment}\n"
+    if paper.journal_ref:
+        prompt += f"Journal reference: {paper.journal_ref}\n"
+    prompt += f"Abstract:\n{paper.abstract}"
+    if extra_context:
+        prompt += f"\n\nRecent work by the lead author:\n{extra_context}"
+    return prompt
 
 
 @network_retry
 def stage2_judge(
-    client: anthropic.Anthropic, model: str, interest_text: str, paper: Paper
+    client: anthropic.Anthropic,
+    model: str,
+    interest_text: str,
+    paper: Paper,
+    *,
+    similarity: float = 0.0,
+    extra_context: str | None = None,
 ) -> JudgedPaper:
     """Judge one paper's relevance with the cheap model. Transient failures normalized for retry."""
     try:
@@ -114,7 +141,12 @@ def stage2_judge(
             max_tokens=MAX_JUDGE_TOKENS,
             tools=[RELEVANCE_TOOL],
             tool_choice={"type": "tool", "name": "emit_relevance"},
-            messages=[{"role": "user", "content": _build_judge_prompt(interest_text, paper)}],
+            messages=[
+                {
+                    "role": "user",
+                    "content": _build_judge_prompt(interest_text, paper, extra_context),
+                }
+            ],
         )
     except (
         anthropic.RateLimitError,
@@ -132,6 +164,7 @@ def stage2_judge(
             input_tokens=response.usage.input_tokens,
             output_tokens=response.usage.output_tokens,
         ),
+        similarity=similarity,
     )
 
 

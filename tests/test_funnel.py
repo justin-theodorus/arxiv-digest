@@ -59,7 +59,8 @@ def test_stage1_keeps_only_todays_papers_in_similarity_order(paper):
         {"arxiv_id": "2606.00001", "similarity": 0.7},
     ]
     kept = stage1_prefilter(FakeSupabase(rows), [0.1, 0.2], [p1, p2], _FUNNEL)
-    assert [p.arxiv_id for p in kept] == ["2606.00002", "2606.00001"]
+    assert [sp.paper.arxiv_id for sp in kept] == ["2606.00002", "2606.00001"]
+    assert [sp.similarity for sp in kept] == [0.9, 0.7]  # cosine carried through for Phase 5
 
 
 def test_stage1_passes_top_k_and_floor_to_rpc(paper):
@@ -100,10 +101,11 @@ class FakeAnthropic:
 
 def test_stage2_judge_returns_score_reason_and_usage(paper):
     client = FakeAnthropic(response=_relevance_response(0.8, "on topic"))
-    judged = stage2_judge(client, "claude-haiku-4-5", "LLM agents", paper)
+    judged = stage2_judge(client, "claude-haiku-4-5", "LLM agents", paper, similarity=0.42)
     assert judged.score == 0.8
     assert judged.reason == "on topic"
     assert judged.paper is paper
+    assert judged.similarity == 0.42
     assert judged.usage.input_tokens == 30
     assert judged.usage.output_tokens == 10
 
