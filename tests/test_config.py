@@ -48,7 +48,7 @@ def _write(tmp_path, text=_TOML):
 def _set_env(monkeypatch, **overrides):
     monkeypatch.setattr("arxiv_digest.config.load_dotenv", lambda: None)
     env = {**_ENV, **overrides}
-    for key in (*_ENV, "MAX_PAPERS"):
+    for key in (*_ENV, "MAX_PAPERS", "RESEND_API_KEY"):
         monkeypatch.delenv(key, raising=False)
     for key, value in env.items():
         monkeypatch.setenv(key, value)
@@ -102,6 +102,31 @@ def test_preference_max_adjustment_out_of_range_raises(tmp_path, monkeypatch):
     _set_env(monkeypatch)
     toml = _TOML + '\n[preference]\nmax_adjustment = 1.5\n'
     with pytest.raises(ConfigError, match="max_adjustment"):
+        load_config(_write(tmp_path, toml))
+
+
+def test_delivery_defaults_when_section_absent(tmp_path, monkeypatch):
+    """[delivery] is optional — defaults to email, which degrades to console without a key."""
+    _set_env(monkeypatch)
+    config = load_config(_write(tmp_path))
+    assert config.delivery.method == "email"
+    assert "resend.dev" in config.delivery.from_address
+    assert config.secrets.resend_api_key is None
+
+
+def test_delivery_parsed_from_toml_with_key(tmp_path, monkeypatch):
+    _set_env(monkeypatch, RESEND_API_KEY="re_test")
+    toml = _TOML + '\n[delivery]\nmethod = "console"\nfrom_address = "Me <a@b.com>"\n'
+    config = load_config(_write(tmp_path, toml))
+    assert config.delivery.method == "console"
+    assert config.delivery.from_address == "Me <a@b.com>"
+    assert config.secrets.resend_api_key == "re_test"
+
+
+def test_invalid_delivery_method_raises(tmp_path, monkeypatch):
+    _set_env(monkeypatch)
+    toml = _TOML + '\n[delivery]\nmethod = "pigeon"\n'
+    with pytest.raises(ConfigError, match="delivery"):
         load_config(_write(tmp_path, toml))
 
 

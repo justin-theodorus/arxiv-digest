@@ -62,6 +62,26 @@ def mark_seen(supabase, user_id: str, arxiv_ids: list[str]) -> int:
     return len(rows)
 
 
+# --- rendered digests (Phase 6 web surface) ---------------------------------------------------
+
+
+def store_digest(supabase, user_id: str, run_date: str, content_md: str, items: list[dict]) -> None:
+    """Persist the rendered digest so the web page can show it under RLS.
+
+    Idempotent on (user_id, run_date): re-running a day overwrites that day's digest.
+    """
+    supabase.table("digests").upsert(
+        {
+            "user_id": user_id,
+            "run_date": run_date,
+            "content_md": content_md,
+            "items_json": items,
+        },
+        on_conflict="user_id,run_date",
+    ).execute()
+    logger.info("Stored digest for %s (%d item(s))", run_date, len(items))
+
+
 # --- feedback log (preference signal) --------------------------------------------------------
 
 

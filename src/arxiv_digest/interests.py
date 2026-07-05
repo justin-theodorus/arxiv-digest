@@ -44,6 +44,31 @@ def set_interest(
     logger.info("Interest profile updated for user (embedding_tokens=%d)", tokens)
 
 
+def ensure_interest_embeddings(
+    supabase,
+    openai_client: openai.OpenAI,
+    embed_cfg: EmbeddingConfig,
+    user_id: str,
+) -> int:
+    """Backfill embeddings for interest rows saved without one (the web form stores text
+    only — the browser has no embedding key). Returns how many rows were repaired."""
+    response = (
+        supabase.table("interests")
+        .select("id, text")
+        .eq("user_id", user_id)
+        .is_("embedding", "null")
+        .execute()
+    )
+    rows = response.data or []
+    for row in rows:
+        vector, tokens = embed_text(openai_client, embed_cfg.model, row["text"])
+        supabase.table("interests").update({"embedding": list(vector)}).eq(
+            "id", row["id"]
+        ).execute()
+        logger.info("Backfilled interest embedding (embedding_tokens=%d)", tokens)
+    return len(rows)
+
+
 def get_interest_profile(supabase, user_id: str) -> InterestProfile:
     """Load the user's interest profile. Raises InterestError if none is set."""
     response = (
@@ -63,7 +88,7 @@ def get_interest_profile(supabase, user_id: str) -> InterestProfile:
     row = rows[0]
     embedding = row.get("embedding")
     if embedding is None:
-        raise InterestError("Interest profile has no embedding — re-run `uv run interests \"...\"`.")
+        raise InterestError('Interest profile has no embedding — re-run `uv run interests "..."`.')
     # Supabase may return a pgvector value as a JSON string; normalize to floats.
     if isinstance(embedding, str):
         embedding = _parse_vector_literal(embedding)

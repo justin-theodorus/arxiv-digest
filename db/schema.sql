@@ -41,6 +41,8 @@ create table if not exists papers (
   categories        text[] not null default '{}',
   published         timestamptz,
   updated           timestamptz,
+  comment           text,                          -- Phase 5: arXiv comment ("Accepted at ICML")
+  journal_ref       text,                          -- Phase 5: journal reference, if any
   embedding         vector(1536),                  -- Phase 2: embed(title + abstract)
   fetched_at        timestamptz not null default now()
 );
@@ -118,6 +120,7 @@ create or replace function match_papers (
   match_count int
 ) returns table (arxiv_id text, similarity float)
 language sql stable
+set search_path = public
 as $$
   select p.arxiv_id, 1 - (p.embedding <=> query_embedding) as similarity
   from papers p
@@ -128,12 +131,14 @@ as $$
 $$;
 
 -- ---------------------------------------------------------------------------
--- API-KEY STORAGE — intentionally NOT a table yet.
--- In the single-user phase, your LLM/embedding keys (Anthropic, OpenAI) and the Supabase
--- SECRET key live in env vars (locally) and in GitHub Actions encrypted secrets (for the
--- scheduled run) — both encrypted at rest, both satisfying the "keys encrypted at rest /
--- never logged" hard rule WITHOUT building per-user vault storage we don't need yet. The
--- encrypted per-user `user_secrets` table (Supabase Vault / pgsodium) arrives in Phase 6 when
--- a second person supplies their own key. Additive; this is YAGNI right-sizing, documented so
--- it's a decision, not a gap.
+-- Phase 6 objects live in db/migrations/ (the schema history moved to numbered migrations
+-- once the live project gained state):
+--   0002_paper_metadata.sql      papers.comment / papers.journal_ref
+--   0003_auth_and_tenancy.sql    handle_new_user() auth trigger + digests table (RLS select)
+--   0004_user_secrets.sql        user_secrets (Vault secret ids) + store_user_key /
+--                                get_user_keys security-definer RPCs (revoked from web roles)
+--   0005_security_hardening.sql  match_papers search_path pin, trigger fn revoke
+-- Per-user LLM keys are encrypted at rest in Supabase Vault; user_secrets stores Vault ids
+-- only and has RLS enabled with NO policies — key material is reachable exclusively through
+-- the secret-key (service) connection.
 -- ---------------------------------------------------------------------------

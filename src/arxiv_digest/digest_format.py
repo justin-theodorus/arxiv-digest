@@ -53,6 +53,24 @@ def _render_item(index: int, item: DigestItem) -> str:
     )
 
 
+def items_to_json(items: list[DigestItem]) -> list[dict]:
+    """The structured form stored in digests.items_json — what the web page renders,
+    with per-paper ids so the open/star/dismiss buttons can write feedback rows."""
+    return [
+        {
+            "arxiv_id": item.paper.arxiv_id,
+            "title": item.paper.title,
+            "authors": list(item.paper.authors),
+            "categories": list(item.paper.categories),
+            "link": f"{ARXIV_ABS_URL}{item.paper.arxiv_id}",
+            "tldr": item.summary.tldr,
+            "why_it_matters": item.summary.why_it_matters,
+            "key_points": list(item.summary.key_points),
+        }
+        for item in items
+    ]
+
+
 def render_digest(date_label: str, items: list[DigestItem], skipped: int = 0) -> str:
     """Render the full digest. With no items, emits a clean 'nothing today' digest."""
     header = f"# arXiv Digest — {date_label}\n"

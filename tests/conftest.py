@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -11,9 +12,12 @@ from arxiv_digest.arxiv_fetch import Paper
 from arxiv_digest.config import (
     ArxivConfig,
     Config,
+    DeliveryConfig,
     EmbeddingConfig,
+    EvalConfig,
     FunnelConfig,
     ModelsConfig,
+    PlannerConfig,
     PreferenceConfig,
     Secrets,
 )
@@ -44,12 +48,28 @@ def config() -> Config:
             w_keyword=0.10,
             max_adjustment=0.30,
         ),
+        planner=PlannerConfig(
+            enabled=False,
+            model="claude-haiku-4-5",
+            cost_ceiling_usd=0.25,
+            max_author_lookups=5,
+            author_recent_count=5,
+        ),
         arxiv=ArxivConfig(
             categories=("cs.LG", "cs.CL", "cs.AI"),
             page_size=100,
             request_delay_seconds=0,
             lookback_hours=48,
             max_papers=5,
+        ),
+        delivery=DeliveryConfig(
+            method="console",
+            from_address="arXiv Digest <onboarding@resend.dev>",
+        ),
+        evals=EvalConfig(
+            set_path=Path("eval/eval_set.jsonl"),
+            interest_path=Path("eval/interest.txt"),
+            cache_dir=Path(".eval_cache"),
         ),
         secrets=Secrets(
             supabase_url="https://example.supabase.co",
@@ -85,6 +105,8 @@ def make_result(
     primary_category: str = "cs.LG",
     categories: tuple[str, ...] = ("cs.LG", "cs.AI"),
     published: datetime | None = None,
+    comment: str | None = None,
+    journal_ref: str | None = None,
 ) -> SimpleNamespace:
     """Build a stand-in for an arxiv.Result with the attributes our mapper reads."""
     published = published or datetime.now(tz=UTC)
@@ -97,6 +119,8 @@ def make_result(
         categories=list(categories),
         published=published,
         updated=published,
+        comment=comment,
+        journal_ref=journal_ref,
     )
 
 

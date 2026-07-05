@@ -39,6 +39,25 @@ w_author       = 0.15    # component weights into the score adjustment
 w_keyword      = 0.10
 max_adjustment = 0.30    # hard clamp on the total boost/penalty, so memory can't dominate
 
+[planner]
+# Phase-5 dynamic planning at the filter stage. DISABLED until `uv run evals compare` proves
+# the planner beats the fixed funnel (plan.md: don't assume it does). When enabled, one cheap
+# batch call chooses per-paper: judge directly, enrich with the lead author's recent work
+# first, or skip the judge call — all within a hard cost ceiling.
+enabled             = false
+model               = "claude-haiku-4-5"
+cost_ceiling_usd    = 0.25   # hard cap on stage-2 spend (plan + judges + enrichment)
+max_author_lookups  = 5      # cap on author-context fetches regardless of budget
+author_recent_count = 5      # recent papers pulled per author lookup
+
+[delivery]
+# How the digest leaves the pipeline. "email" sends via Resend (needs RESEND_API_KEY in .env)
+# and degrades to console/file when the key is absent, so local runs need no delivery secrets.
+method       = "email"        # email | console
+# Resend sender. onboarding@resend.dev works out of the box for sending to YOUR OWN address;
+# use an address on your own verified domain to deliver to anyone else.
+from_address = "arXiv Digest <onboarding@resend.dev>"
+
 [arxiv]
 categories            = ["cs.LG", "cs.CL", "cs.AI"]
 page_size             = 100   # max_results per request

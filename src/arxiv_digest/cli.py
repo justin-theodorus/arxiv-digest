@@ -12,13 +12,29 @@ import sys
 from pathlib import Path
 
 from .arxiv_fetch import fetch_papers
-from .config import DEFAULT_CONFIG_PATH, load_config
+from .config import DEFAULT_CONFIG_PATH, Config, load_config
 from .db import make_client
+from .email_deliver import ResendEmailDeliverer
 from .embed import embed_and_upsert_papers, make_openai_client
 from .interests import set_interest
 from .memory import FEEDBACK_ACTIONS, record_feedback
 from .pipeline import run_digest
-from .reliability import alert, logger, setup_logging
+from .reliability import alert, logger, set_alert_notifier, setup_logging
+
+ALERT_SUBJECT = "arXiv digest ALERT"
+
+
+def _wire_alert_notifier(config: Config) -> None:
+    """Route alert() through email when Resend is configured; otherwise alerts stay log-only."""
+    if not config.secrets.resend_api_key:
+        return
+    notifier = ResendEmailDeliverer(
+        api_key=config.secrets.resend_api_key,
+        from_address=config.delivery.from_address,
+        to_address=config.secrets.user_email,
+        subject=ALERT_SUBJECT,
+    )
+    set_alert_notifier(notifier.send)
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -41,6 +57,7 @@ def fetch() -> None:
     setup_logging()
     try:
         config = load_config(args.config)
+        _wire_alert_notifier(config)
         papers = fetch_papers(config, limit=args.limit)
         embed_and_upsert_papers(
             make_client(config.secrets),
@@ -65,6 +82,7 @@ def interests() -> None:
     setup_logging()
     try:
         config = load_config(args.config)
+        _wire_alert_notifier(config)
         set_interest(
             make_client(config.secrets),
             make_openai_client(config.secrets),
@@ -96,6 +114,7 @@ def feedback() -> None:
     setup_logging()
     try:
         config = load_config(args.config)
+        _wire_alert_notifier(config)
         record_feedback(
             make_client(config.secrets),
             config.secrets.user_id,
@@ -109,12 +128,35 @@ def feedback() -> None:
 
 
 def digest() -> None:
-    """Phase 1 entrypoint: fetch -> summarize all -> format -> deliver."""
+    """Single-user entrypoint: fetch -> funnel -> summarize survivors -> deliver."""
     args = _parse_args()
     setup_logging()
     try:
         config = load_config(args.config)
+        _wire_alert_notifier(config)
         run_digest(config, limit=args.limit)
     except Exception as exc:
         alert(f"digest run failed: {exc}")
+        sys.exit(1)
+
+
+def digest_all() -> None:
+    """Phase 6 entrypoint: one fetch, then every active user's digest with their own key.
+
+    Exits non-zero only when NO user succeeded — per-user failures alert individually and
+    must not fail the whole scheduled run.
+    """
+    from .multi_run import run_all
+
+    args = _parse_args()
+    setup_logging()
+    try:
+        config = load_config(args.config)
+        _wire_alert_notifier(config)
+        summary = run_all(config, limit=args.limit)
+    except Exception as exc:
+        alert(f"digest-all run failed: {exc}")
+        sys.exit(1)
+    if summary.total > 0 and summary.succeeded == 0:
+        alert(f"digest-all: all {summary.total} user run(s) failed")
         sys.exit(1)
